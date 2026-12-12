@@ -1,13 +1,13 @@
 /* Service Worker: legt beim ersten Aufruf alle Dateien der Seite im Speicher des Geräts ab, danach läuft sie ohne Internet.
  * Zum Aktualisieren der Daten die Versionsnummer VERSION erhöhen. */
-var VERSION = "brandenburg-18b";
+var VERSION = "brandenburg-18c";
 var DATEN = "brandenburg-daten";   // große Datendateien: überleben Versionswechsel, Versionsmarke ?v= in der URL entscheidet
 var DATEIEN = [
   "./", "index.html", "style.css", "ios.css", "maggie.css", "profil.js", "eigene.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png",
   "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png",
   "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png",
 ];
-var DATEN_DATEIEN = ["data/messstellen.js?v=2", "data/kreise.js?v=19", "data/oberhavel/daten.js?v=19", "data/ostprignitz-ruppin/daten.js?v=19", "data/berlin-rand/daten.js?v=19"];
+var DATEN_DATEIEN = ["data/messstellen.js?v=2", "data/kreise.js?v=20", "data/oberhavel/daten.js?v=20", "data/ostprignitz-ruppin/daten.js?v=20", "data/berlin-rand/daten.js?v=20"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(DATEIEN.map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return caches.open(DATEN); }).then(function (d) { return Promise.all(DATEN_DATEIEN.map(function (u) { return d.match(u).then(function (h) { return h || d.add(new Request(u, { cache: "reload" })); }); })); }).then(function () { return self.skipWaiting(); }));
