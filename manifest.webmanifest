@@ -1,15 +1,16 @@
 {
   "name": "Wünschelroute 2.0",
   "short_name": "Wünschelroute",
-  "description": "Geschätztes Schichtenverzeichnis und Grundwasserleiter für den Landkreis Oberhavel, offline nutzbar.",
+  "description": "Geschätztes Schichtenverzeichnis und Grundwasserleiter für Brandenburg, offline nutzbar.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#12171d",
-  "theme_color": "#183a5a",
+  "background_color": "#07090c",
+  "theme_color": "#07090c",
   "lang": "de",
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

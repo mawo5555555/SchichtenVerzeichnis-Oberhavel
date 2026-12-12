@@ -32,28 +32,32 @@ def inside?(lat, lon)
 end
 CELL = 0.03; GRID = Hash.new { |h, k| h[k] = [] }
 B.each { |b| GRID[[(b[:lat] / CELL).floor, (b[:lon] / CELL).floor]] << b }
-DEPTHS = [5, 10, 20, 40, 60]; R = 3000.0
-out = DEPTHS.map { +'' }; n_in = 0
+# Wie die Seite (Version 18): die K nächsten Bohrungen mit Schichten bis R Meter, Gewicht 1/(d+100)^2. Zellen, deren nächste Bohrung über FAR m entfernt ist, werden markiert (Seite zeigt sie blasser).
+DEPTHS = [5, 10, 20, 40, 60]; R = 10000.0; K = 100; FAR = 2000.0
+out = DEPTHS.map { +'' }; far = +''; n_in = 0
 rows.times do |r|
   cols.times do |c|
     lat = olat + r * slat; lon = olon + c * slon
-    unless inside?(lat, lon) then out.each { |s| s << '0' }; next end
+    unless inside?(lat, lon) then out.each { |s| s << '0' }; far << '0'; next end
     n_in += 1
     cosl = Math.cos(lat * Math::PI / 180)
     near = []
-    ((lat / CELL).floor - 1..(lat / CELL).floor + 1).each { |gy| ((lon / CELL).floor - 1..(lon / CELL).floor + 1).each { |gx|
+    rc = (R / (CELL * 111320 * cosl)).ceil + 1; rl = (R / (CELL * 111320)).ceil + 1
+    ((lat / CELL).floor - rl..(lat / CELL).floor + rl).each { |gy| ((lon / CELL).floor - rc..(lon / CELL).floor + rc).each { |gx|
       GRID[[gy, gx]].each { |b| dy = (b[:lat] - lat) * 111320; dx = (b[:lon] - lon) * 111320 * cosl; d = Math.sqrt(dx * dx + dy * dy); near << [b, d] if d <= R } } }
+    near.sort_by! { |_, d| d }; near = near.first(K)
+    far << ((near.empty? || near[0][1] > FAR) ? '1' : '0')
     DEPTHS.each_with_index do |dep, k|
       w = s = 0.0; n = 0
       near.each do |b, d|
         next if b[:depth] <= dep
         v = nil; b[:lay].each { |a, z, q| (v = q; break) if a <= dep && dep < z }
         next if v.nil?
-        wt = 1.0 / (d + 100); w += wt; s += wt * v; n += 1
+        wt = 1.0 / (d + 100)**2; w += wt; s += wt * v; n += 1
       end
       out[k] << (n >= 2 ? (1 + [(s / w * 8.999).floor, 8].min).to_s : '0')
     end
   end
 end
-File.write(File.join(ROOT, 'data', id, 'eignung.json'), JSON.generate(origin_lat: olat, origin_lon: olon, step_lat: slat, step_lon: slon, rows: rows, cols: cols, d: DEPTHS, m: out))
+File.write(File.join(ROOT, 'data', id, 'eignung.json'), JSON.generate(origin_lat: olat, origin_lon: olon, step_lat: slat, step_lon: slon, rows: rows, cols: cols, d: DEPTHS, m: out, far: far))
 puts "#{id}: #{n_in} Zellen im Kreis; ohne Angabe je Tiefe: #{out.map { |s| s.count('0') - (rows * cols - n_in) }.inspect}"

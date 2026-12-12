@@ -5,7 +5,8 @@ Encoding.default_external = Encoding::UTF_8
 ROOT = File.expand_path('..', __dir__)
 REIHE = [['oberhavel', 'Landkreis Oberhavel', true], ['ostprignitz-ruppin', 'Landkreis Ostprignitz-Ruppin', true],
          ['havelland', 'Landkreis Havelland', false], ['prignitz', 'Landkreis Prignitz', false],
-         ['barnim', 'Landkreis Barnim', false], ['uckermark', 'Landkreis Uckermark', false]]
+         ['barnim', 'Landkreis Barnim', false], ['uckermark', 'Landkreis Uckermark', false],
+         ['berlin-rand', 'Berliner Grenzstreifen (2 km)', true]]
 out = []
 REIHE.each do |id, name, std|
   f = File.join(ROOT, 'data', id, 'daten.js'); next unless File.exist?(f)
