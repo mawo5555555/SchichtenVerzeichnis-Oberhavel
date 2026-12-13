@@ -19,6 +19,14 @@ function dbKey() {
     };
   });
 }
+function keyWeg() {
+  return new Promise(function (res) {
+    var q = indexedDB.open("wr-gate", 1);
+    q.onupgradeneeded = function () { q.result.createObjectStore("k"); };
+    q.onerror = function () { res(); };
+    q.onsuccess = function () { try { var t = q.result.transaction("k", "readwrite"); t.objectStore("k").clear(); t.oncomplete = t.onerror = function () { q.result.close(); res(); }; } catch (e) { res(); } };
+  }).then(function () { return caches.delete(VERSION); }).then(function () { return caches.delete(DATEN); });
+}
 function pfad(url) { var u = String(url).split("#")[0].split("?")[0]; return u.indexOf(BASIS) === 0 ? u.slice(BASIS.length) : null; }
 function typ(p) { var m = /\.([a-z0-9]+)$/i.exec(p); return TYPEN[(m ? m[1] : "").toLowerCase()] || "application/octet-stream"; }
 function entschluesseln(p, key, cacheMode) {
@@ -61,10 +69,15 @@ self.addEventListener("fetch", function (e) {
   e.respondWith(dbKey().then(function (key) {
     if (istSeite) {
       if (!key) return fetch(BASIS + "index.html", { cache: "no-cache" }).then(function (r) { if (r.ok) legeAb(VERSION, BASIS + "index.html", r); return r; }).catch(function () { return caches.match(BASIS + "index.html"); });
-      // Angemeldet: App aus dem Netz (höchstens 3 s), sonst gespeicherte Fassung
+      // Angemeldet: App aus dem Netz (höchstens 3 s), sonst gespeicherte Fassung.
+      // Passt der gespeicherte Schlüssel nicht mehr (neues Passwort/neuer Schlüssel), wird abgemeldet und die Passwortmaske gezeigt.
+      var maske = function () { return fetch(BASIS + "index.html", { cache: "no-cache" }).catch(function () { return caches.match(BASIS + "index.html"); }); };
       var net = entschluesseln("app.html", key, "no-cache").then(function (r) { legeAb(VERSION, BASIS + "app.html", r); return r; });
       var spaet = new Promise(function (res) { setTimeout(function () { caches.match(BASIS + "app.html").then(function (h) { if (h) res(h); }); }, 3000); });
-      return Promise.race([net, spaet]).catch(function () { return caches.match(BASIS + "app.html"); });
+      return Promise.race([net, spaet]).catch(function (err) {
+        if (err && err.name === "OperationError") return keyWeg().then(maske);
+        return caches.match(BASIS + "app.html").then(function (h) { return h || maske(); });
+      });
     }
     if (!key) return nein();
     var istDaten = p.indexOf("data/") === 0;
