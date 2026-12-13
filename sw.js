@@ -1,45 +1,80 @@
-/* Service Worker: legt beim ersten Aufruf alle Dateien der Seite im Speicher des Geräts ab, danach läuft sie ohne Internet.
- * Zum Aktualisieren der Daten die Versionsnummer VERSION erhöhen. */
-var VERSION = "brandenburg-18c";
-var DATEN = "brandenburg-daten";   // große Datendateien: überleben Versionswechsel, Versionsmarke ?v= in der URL entscheidet
-var DATEIEN = [
-  "./", "index.html", "style.css", "ios.css", "maggie.css", "profil.js", "eigene.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png",
-  "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png",
-  "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png",
-];
+/* Service Worker mit Passwortschutz (V18d): Alle Seiten- und Datendateien liegen verschlüsselt (AES-256-GCM) unter enc/.
+ * Der Schlüssel liegt nach der Anmeldung nur im Gerät (IndexedDB, nicht auslesbar). Dieser Worker entschlüsselt on the fly
+ * und liefert die Dateien unter ihren normalen Adressen aus; ohne Schlüssel gibt es nur die Passwortmaske. */
+var VERSION = "brandenburg-18d";
+var DATEN = "brandenburg-daten";
+var OEFFENTLICH = ["index.html", "sw.js", "key.json", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png", "geteilte-bohrungen.json"];
+var DATEIEN = ["index.html", "style.css", "ios.css", "maggie.css", "profil.js", "eigene.js", "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png", "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png"];
 var DATEN_DATEIEN = ["data/messstellen.js?v=2", "data/kreise.js?v=20", "data/oberhavel/daten.js?v=20", "data/ostprignitz-ruppin/daten.js?v=20", "data/berlin-rand/daten.js?v=20"];
+var TYPEN = { js: "text/javascript", css: "text/css", html: "text/html", json: "application/json", geojson: "application/json", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
+var BASIS = self.registration.scope;
+
+function dbKey() {
+  return new Promise(function (res) {
+    var q = indexedDB.open("wr-gate", 1);
+    q.onupgradeneeded = function () { q.result.createObjectStore("k"); };
+    q.onerror = function () { res(null); };
+    q.onsuccess = function () {
+      try { var g = q.result.transaction("k").objectStore("k").get("master"); g.onsuccess = function () { var v = g.result || null; q.result.close(); res(v); }; g.onerror = function () { q.result.close(); res(null); }; } catch (e) { res(null); }
+    };
+  });
+}
+function pfad(url) { var u = String(url).split("#")[0].split("?")[0]; return u.indexOf(BASIS) === 0 ? u.slice(BASIS.length) : null; }
+function typ(p) { var m = /\.([a-z0-9]+)$/i.exec(p); return TYPEN[(m ? m[1] : "").toLowerCase()] || "application/octet-stream"; }
+function entschluesseln(p, key, cacheMode) {
+  var ep = (p === "" || p === "index.html") ? "app.html" : p;
+  return fetch(BASIS + "enc/" + ep + ".enc", { cache: cacheMode || "default" }).then(function (r) {
+    if (!r.ok) throw new Error("enc " + r.status);
+    return r.arrayBuffer();
+  }).then(function (b) {
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(b, 0, 12) }, key, new Uint8Array(b, 12));
+  }).then(function (plain) {
+    return new Response(plain, { status: 200, headers: { "Content-Type": typ(ep) + (/^text|json/.test(typ(ep)) ? "; charset=utf-8" : "") } });
+  });
+}
+function nein() { return new Response("Passwort nötig", { status: 401, headers: { "Content-Type": "text/plain; charset=utf-8" } }); }
+function legeAb(name, url, resp) { var cp = resp.clone(); return caches.open(name).then(function (c) { return c.put(url, cp); }); }
 
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(DATEIEN.map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return caches.open(DATEN); }).then(function (d) { return Promise.all(DATEN_DATEIEN.map(function (u) { return d.match(u).then(function (h) { return h || d.add(new Request(u, { cache: "reload" })); }); })); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(["index.html", "manifest.webmanifest", "icon-180.png"].map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener("activate", function (e) {
-  e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== DATEN; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== DATEN; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
+// Nach der Anmeldung: Seitendateien und Hauptdaten gleich im Gerät ablegen (Offline-Betrieb)
+self.addEventListener("message", function (e) {
+  if (!e.data || e.data.t !== "warm") return;
+  e.waitUntil(dbKey().then(function (key) {
+    if (!key) return;
+    var job = function (u, name) { var p = pfad(BASIS + u); return entschluesseln(p, key).then(function (r) { return legeAb(name, BASIS + (name === DATEN ? u : p), r); }).catch(function () {}); };
+    return Promise.all(DATEIEN.filter(function (u) { return u !== "index.html"; }).map(function (u) { return job(u, VERSION); }).concat(DATEN_DATEIEN.map(function (u) { return job(u, DATEN); })));
+  }));
+});
+
 self.addEventListener("fetch", function (e) {
-  if (e.request.method !== "GET" || e.request.url.indexOf("api.github.com") >= 0) return;
-  // Geteilte Bohrungen: zuerst aus dem Netz (aktuell), ohne Internet aus dem Speicher
-  if (e.request.url.indexOf("geteilte-bohrungen.json") >= 0) {
-    e.respondWith(fetch(e.request).then(function (r) {
-      var copy = r.clone(); caches.open(VERSION).then(function (c) { c.put(e.request.url.split("?")[0], copy); });
-      return r;
-    }).catch(function () { return caches.match("geteilte-bohrungen.json", { ignoreSearch: true }); }));
-    return;
-  }
-  // Seitendateien (html, js, css): zuerst aus dem Netz, damit neue Versionen sofort erscheinen; ohne Internet aus dem Speicher.
-  // Große Datendateien (data/): zuerst aus dem Speicher, das spart Datenvolumen.
-  var u = e.request.url;
-  if (u.indexOf("/data/") < 0 && /(\.html|\.js|\.css|\.webmanifest|\/)(\?|$)/.test(u)) {
-    // Netz zuerst, aber höchstens 3 Sekunden warten (schwaches Netz draußen), dann gespeicherte Version
-    var net = fetch(e.request, { cache: "no-cache" }).then(function (r) {
-      if (r && r.ok) { var copy = r.clone(); caches.open(VERSION).then(function (cc) { cc.put(e.request.url.split("?")[0], copy); }); }
-      return r;
-    });
-    var late = new Promise(function (res) { setTimeout(function () { caches.match(e.request, { ignoreSearch: true }).then(function (h) { if (h) res(h); }); }, 3000); });
-    e.respondWith(Promise.race([net, late]).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));
-    return;
-  }
-  var istDaten = u.indexOf("/data/") >= 0;
-  e.respondWith(caches.match(e.request, { ignoreSearch: !istDaten }).then(function (hit) { return hit || fetch(e.request).then(function (r) { if (r && r.ok) { var cp = r.clone(); caches.open(istDaten ? DATEN : VERSION).then(function (c) { c.put(istDaten ? e.request.url : e.request.url.split("?")[0], cp); }); } return r; }); }));
+  var req = e.request;
+  if (req.method !== "GET" || req.url.indexOf("api.github.com") >= 0) return;
+  var p = pfad(req.url);
+  if (p === null) return;                       // fremde Adressen (Kartenkacheln …) nicht anfassen
+  if (p.indexOf("enc/") === 0 || OEFFENTLICH.indexOf(p) >= 0 && p !== "index.html") return;
+  var istSeite = p === "" || p === "index.html";
+  e.respondWith(dbKey().then(function (key) {
+    if (istSeite) {
+      if (!key) return fetch(BASIS + "index.html", { cache: "no-cache" }).then(function (r) { if (r.ok) legeAb(VERSION, BASIS + "index.html", r); return r; }).catch(function () { return caches.match(BASIS + "index.html"); });
+      // Angemeldet: App aus dem Netz (höchstens 3 s), sonst gespeicherte Fassung
+      var net = entschluesseln("app.html", key, "no-cache").then(function (r) { legeAb(VERSION, BASIS + "app.html", r); return r; });
+      var spaet = new Promise(function (res) { setTimeout(function () { caches.match(BASIS + "app.html").then(function (h) { if (h) res(h); }); }, 3000); });
+      return Promise.race([net, spaet]).catch(function () { return caches.match(BASIS + "app.html"); });
+    }
+    if (!key) return nein();
+    var istDaten = p.indexOf("data/") === 0;
+    var cacheName = istDaten ? DATEN : VERSION;
+    var cacheUrl = istDaten ? req.url : req.url.split("?")[0];
+    var holen = function () { return entschluesseln(p, key).then(function (r) { legeAb(cacheName, cacheUrl, r); return r; }); };
+    if (istDaten) return caches.match(req.url).then(function (h) { return h || holen(); });
+    // Code: Netz zuerst (höchstens 3 s), sonst gespeichert
+    var net2 = entschluesseln(p, key, "no-cache").then(function (r) { legeAb(cacheName, cacheUrl, r); return r; });
+    var spaet2 = new Promise(function (res) { setTimeout(function () { caches.match(cacheUrl, { ignoreSearch: true }).then(function (h) { if (h) res(h); }); }, 3000); });
+    return Promise.race([net2, spaet2]).catch(function () { return caches.match(cacheUrl, { ignoreSearch: true }).then(function (h) { return h || nein(); }); });
+  }));
 });
