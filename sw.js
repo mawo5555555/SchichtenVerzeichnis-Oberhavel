@@ -1,7 +1,7 @@
 /* Service Worker mit Passwortschutz (V18d): Alle Seiten- und Datendateien liegen verschlüsselt (AES-256-GCM) unter enc/.
  * Der Schlüssel liegt nach der Anmeldung nur im Gerät (IndexedDB, nicht auslesbar). Dieser Worker entschlüsselt on the fly
  * und liefert die Dateien unter ihren normalen Adressen aus; ohne Schlüssel gibt es nur die Passwortmaske. */
-var VERSION = "brandenburg-22";
+var VERSION = "brandenburg-22-1";
 var DATEN = "brandenburg-daten";
 var OEFFENTLICH = ["index.html", "sw.js", "key.json", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png", "geteilte-bohrungen.json"];
 var DATEIEN = ["index.html", "style.css", "ios.css", "maggie.css", "profil.js", "eigene.js", "bericht.js", "html2canvas.min.js", "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png", "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png"];
