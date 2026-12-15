@@ -1,11 +1,11 @@
 /* Service Worker mit Passwortschutz (V18d): Alle Seiten- und Datendateien liegen verschlüsselt (AES-256-GCM) unter enc/.
  * Der Schlüssel liegt nach der Anmeldung nur im Gerät (IndexedDB, nicht auslesbar). Dieser Worker entschlüsselt on the fly
  * und liefert die Dateien unter ihren normalen Adressen aus; ohne Schlüssel gibt es nur die Passwortmaske. */
-var VERSION = "brandenburg-22-1";
+var VERSION = "brandenburg-23";
 var DATEN = "brandenburg-daten";
 var OEFFENTLICH = ["index.html", "sw.js", "key.json", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png", "geteilte-bohrungen.json"];
-var DATEIEN = ["index.html", "style.css", "ios.css", "maggie.css", "profil.js", "eigene.js", "bericht.js", "html2canvas.min.js", "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png", "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png"];
-var DATEN_DATEIEN = ["data/messstellen.js?v=2", "data/kreise.js?v=22", "data/oberhavel/daten.js?v=21", "data/ostprignitz-ruppin/daten.js?v=21", "data/berlin-rand/daten.js?v=21"];
+var DATEIEN = ["index.html", "style.css", "ios.css", "maggie.css", "texte-land.js", "profil.js", "eigene.js", "bericht.js", "html2canvas.min.js", "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png", "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png"];
+var DATEN_DATEIEN = ["data/messstellen.js?v=2", "data/kreise.js?v=23", "data/oberhavel/daten.js?v=21", "data/ostprignitz-ruppin/daten.js?v=21", "data/berlin-rand/daten.js?v=21"];
 var TYPEN = { js: "text/javascript", css: "text/css", html: "text/html", json: "application/json", geojson: "application/json", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 var BASIS = self.registration.scope;
 
