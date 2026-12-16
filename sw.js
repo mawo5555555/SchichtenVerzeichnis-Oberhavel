@@ -1,7 +1,7 @@
 /* Service Worker mit Passwortschutz (V18d): Alle Seiten- und Datendateien liegen verschlüsselt (AES-256-GCM) unter enc/.
  * Der Schlüssel liegt nach der Anmeldung nur im Gerät (IndexedDB, nicht auslesbar). Dieser Worker entschlüsselt on the fly
  * und liefert die Dateien unter ihren normalen Adressen aus; ohne Schlüssel gibt es nur die Passwortmaske. */
-var VERSION = "brandenburg-23";
+var VERSION = "brandenburg-23-c2";
 var DATEN = "brandenburg-daten";
 var OEFFENTLICH = ["index.html", "sw.js", "key.json", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-512-maskable.png", "geteilte-bohrungen.json"];
 var DATEIEN = ["index.html", "style.css", "ios.css", "maggie.css", "texte-land.js", "profil.js", "eigene.js", "bericht.js", "html2canvas.min.js", "lib/leaflet.js", "lib/leaflet.css", "lib/images/layers.png", "lib/images/layers-2x.png", "lib/images/marker-icon.png", "lib/images/marker-icon-2x.png", "lib/images/marker-shadow.png"];
@@ -47,7 +47,7 @@ self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(["index.html", "manifest.webmanifest", "icon-180.png"].map(function (u) { return new Request(u, { cache: "reload" }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener("activate", function (e) {
-  e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== DATEN; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k.indexOf("brandenburg-") === 0 && k !== VERSION && k !== DATEN; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
 // Nach der Anmeldung: Seitendateien und Hauptdaten gleich im Gerät ablegen (Offline-Betrieb)
 self.addEventListener("message", function (e) {
